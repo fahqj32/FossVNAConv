@@ -1,0 +1,45 @@
+name: Build APK (a partir do ZIP)
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['*.zip']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extrair projeto do ZIP
+        run: |
+          ZIP=$(ls *.zip | head -1)
+          mkdir -p src && unzip -q "$ZIP" -d src
+          PROJ=$(dirname "$(find src -name settings.gradle.kts | head -1)")
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Aceitar licenças do Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Compilar APK
+        run: |
+          gradle --no-daemon -p "$PROJ" assembleDebug
+          mkdir -p dist
+          cp "$PROJ"/app/build/outputs/apk/debug/*.apk dist/FossVNAConverter-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FossVNAConverter-apk
+          path: dist/*.apk
